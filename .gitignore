@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Data (downloaded or generated, never committed)
+data/
+
+# SAM build output and local config
+.aws-sam/
+samconfig.toml
+
+# Model binary is rebuilt by ml/train.py; metrics.json IS committed
+models/*.joblib
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/

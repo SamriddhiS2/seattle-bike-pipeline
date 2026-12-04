@@ -1,0 +1,8 @@
+# Local development: tests, training, and reading Parquet synced from S3.
+# Keep scikit-learn / pandas / numpy identical to src/forecast/requirements.txt.
+scikit-learn==1.9.1
+pandas==3.0.5
+numpy==2.5.3
+pyarrow
+matplotlib
+pytest
