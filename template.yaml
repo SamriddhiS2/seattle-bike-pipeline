@@ -1,0 +1,126 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Seattle bike pipeline: CSV upload to S3 -> Lambda (Pandas) ETL ->
+  partitioned Parquet + Glue Data Catalog -> Athena.
+
+Parameters:
+  PandasLayerArn:
+    Type: String
+    Description: ARN of the AWS-managed AWSSDKPandas-Python312 layer in your region.
+
+Resources:
+  # ---------- Storage ----------
+  RawBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      # Explicit names avoid a circular dependency between the bucket,
+      # its Lambda trigger, and the function's IAM policy.
+      BucketName: !Sub "${AWS::StackName}-raw-${AWS::AccountId}"
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  ProcessedBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "${AWS::StackName}-processed-${AWS::AccountId}"
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  # ---------- Catalog + query ----------
+  GlueDatabase:
+    Type: AWS::Glue::Database
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseInput:
+        Name: bike_analytics
+        Description: Curated Fremont Bridge counter data
+
+  AthenaWorkGroup:
+    Type: AWS::Athena::WorkGroup
+    Properties:
+      Name: !Sub "${AWS::StackName}-wg"
+      RecursiveDeleteOption: true
+      WorkGroupConfiguration:
+        EnforceWorkGroupConfiguration: true
+        ResultConfiguration:
+          OutputLocation: !Sub "s3://${ProcessedBucket}/athena-results/"
+
+  # ---------- ETL ----------
+  EtlFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/etl/
+      Handler: app.lambda_handler
+      Runtime: python3.12
+      Architectures: [x86_64]
+      Timeout: 120
+      MemorySize: 1024
+      Layers:
+        - !Ref PandasLayerArn
+      Environment:
+        Variables:
+          PROCESSED_BUCKET: !Ref ProcessedBucket
+          GLUE_DATABASE: !Ref GlueDatabase
+          GLUE_TABLE: daily_counts
+      # Least privilege: read raw, write processed, manage only this Glue database.
+      Policies:
+        - S3ReadPolicy:
+            BucketName: !Sub "${AWS::StackName}-raw-${AWS::AccountId}"
+        - S3CrudPolicy:
+            BucketName: !Ref ProcessedBucket
+        - Statement:
+            - Effect: Allow
+              Action:
+                - glue:GetDatabase
+                - glue:GetTable
+                - glue:GetTables
+                - glue:CreateTable
+                - glue:UpdateTable
+                - glue:GetPartition
+                - glue:GetPartitions
+                - glue:CreatePartition
+                - glue:BatchCreatePartition
+                - glue:UpdatePartition
+                - glue:BatchUpdatePartition
+                - glue:DeletePartition
+                - glue:BatchDeletePartition
+              Resource:
+                - !Sub "arn:aws:glue:${AWS::Region}:${AWS::AccountId}:catalog"
+                - !Sub "arn:aws:glue:${AWS::Region}:${AWS::AccountId}:database/bike_analytics"
+                - !Sub "arn:aws:glue:${AWS::Region}:${AWS::AccountId}:table/bike_analytics/*"
+      Events:
+        CsvUpload:
+          Type: S3
+          Properties:
+            Bucket: !Ref RawBucket
+            Events: s3:ObjectCreated:*
+            Filter:
+              S3Key:
+                Rules:
+                  - Name: suffix
+                    Value: .csv
+
+  EtlLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${EtlFunction}"
+      RetentionInDays: 14
+
+  # ---------- PHASE 2: paste the ForecastFunction block here ----------
+
+Outputs:
+  RawBucketName:
+    Value: !Ref RawBucket
+  ProcessedBucketName:
+    Value: !Ref ProcessedBucket
+  AthenaWorkGroupName:
+    Value: !Ref AthenaWorkGroup
+  EtlFunctionName:
+    Value: !Ref EtlFunction
