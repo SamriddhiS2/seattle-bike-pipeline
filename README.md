@@ -46,8 +46,6 @@ dependencies, so it is fully unit tested locally.
 - **Commuter-driven:** since 2022, weekdays average ~1.5x weekend ridership (2,977 vs 1,993)
 - **Data-quality finding:** the east-sidewalk share held at 34–37% for years, then jumped to ~72% in July 2025 and stayed there, while total counts showed no matching jump. This points to a change in how the counter assigns direction. Totals remain reliable; directional columns after June 2025 should not be compared with earlier data.
 
-Queries: [`sql/queries.sql`](sql/queries.sql)
-
 <table>
   <tr>
     <td align="center">
@@ -60,6 +58,10 @@ Queries: [`sql/queries.sql`](sql/queries.sql)
     </td>
   </tr>
 </table>
+
+Queries: [`sql/queries.sql`](sql/queries.sql)
+
+## Run it yourself
 
 Prerequisites: AWS CLI v2, AWS SAM CLI, Python 3.12.
 
